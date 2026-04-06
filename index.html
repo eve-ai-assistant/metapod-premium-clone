@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>METAPOD SINGAPORE | Premium Tech Retail</title>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        metapod: {
+                            black: '#000000',
+                            green: '#00b14f', /* Official Metapod Green */
+                            gray: '#f5f5f7',
+                            darkgray: '#1c1c1e'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'San Francisco', 'Helvetica Neue', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body { 
+            -webkit-font-smoothing: antialiased; 
+            -moz-osx-font-smoothing: grayscale; 
+            overflow-x: hidden;
+            background-color: #f5f5f7;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Smooth Slide-out Cart Animation */
+        .cart-panel {
+            transform: translateX(100%);
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            will-change: transform;
+        }
+        .cart-panel.open { transform: translateX(0); }
+        
+        .glass-overlay {
+            opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+            background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);
+        }
+        .glass-overlay.open { opacity: 1; pointer-events: auto; }
+
+        /* Hide Scrollbar Cross-browser */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none; margin: 0;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="text-gray-900 selection:bg-metapod-green selection:text-white">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback, useRef, memo } = React;
+
+        // --- ICONS (Zero-dependency SVG mapping) ---
+        const Icons = {
+            Cart: () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>,
+            Search: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>,
+            Close: () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>,
+            Check: () => <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"></path></svg>,
+            Trash: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>,
+            Menu: () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        };
+
+        // --- MOCK CATALOG ---
+        const CATEGORIES = ['Browse All', 'Smartphones', 'Audio', 'Smartwatches', 'Action Cameras', 'Gaming/VR', 'Accessories'];
+        
+        const PRODUCTS = [
+            { id: 'p1', title: 'Google Pixel 8 Pro', price: 1549.00, category: 'Smartphones', image: 'https://images.unsplash.com/photo-1696446701796-da61225697cc?auto=format&fit=crop&w=600&q=80', variants: ['Obsidian', 'Porcelain', 'Bay'], badges: ['Same Day Delivery', 'Official Brand Warranty'] },
+            { id: 'p2', title: 'Sony WH-1000XM5 Headphones', price: 575.00, category: 'Audio', image: 'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=600&q=80', variants: ['Black', 'Silver', 'Midnight Blue'], badges: ['Best Seller'] },
+            { id: 'p3', title: 'Garmin Epix Pro (Gen 2)', price: 1529.00, category: 'Smartwatches', image: 'https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=600&q=80', variants: ['Carbon Gray', 'Titanium'], badges: ['Official Brand Warranty'] },
+            { id: 'p4', title: 'DJI Mini 4 Pro Drone', price: 1099.00, category: 'Action Cameras', image: 'https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=600&q=80', variants: ['Standard', 'Fly More Combo'], badges: ['Same Day Delivery'] },
+            { id: 'p5', title: 'Bose QuietComfort Ultra Earbuds', price: 379.00, category: 'Audio', image: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80', variants: ['Black', 'White Smoke'], badges: [] },
+            { id: 'p6', title: 'Meta Quest 3 - 512GB', price: 1049.00, category: 'Gaming/VR', image: 'https://images.unsplash.com/photo-1622979135225-d2ba269cf1ac?auto=format&fit=crop&w=600&q=80', variants: ['White'], badges: ['Same Day Delivery'] },
+            { id: 'p7', title: 'Apple AirPods Pro (2nd Gen)', price: 362.00, category: 'Audio', image: 'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=600&q=80', variants: ['White'], badges: ['Official Brand Warranty'] },
+            { id: 'p8', title: 'GoPro HERO12 Black', price: 599.00, category: 'Action Cameras', image: 'https://images.unsplash.com/photo-1565514020179-026b92b84bb6?auto=format&fit=crop&w=600&q=80', variants: ['Black'], badges: [] },
+            { id: 'p9', title: 'Nintendo Switch OLED Model', price: 449.00, category: 'Gaming/VR', image: 'https://images.unsplash.com/photo-1578303512597-81e6cc155b3e?auto=format&fit=crop&w=600&q=80', variants: ['Neon Blue/Red', 'White'], badges: ['Same Day Delivery'] },
+            { id: 'p10', title: 'Samsung Galaxy S24 Ultra', price: 1928.00, category: 'Smartphones', image: 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=600&q=80', variants: ['Titanium Gray', 'Titanium Black'], badges: ['Official Brand Warranty'] },
+            { id: 'p11', title: 'Apple Watch Ultra 2', price: 1199.00, category: 'Smartwatches', image: 'https://images.unsplash.com/photo-1434493789847-2f02dc6ca35d?auto=format&fit=crop&w=600&q=80', variants: ['Alpine Loop', 'Trail Loop'], badges: [] },
+            { id: 'p12', title: 'Peak Design Backpack', price: 449.00, category: 'Accessories', image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=600&q=80', variants: ['Charcoal', 'Midnight'], badges: [] }
+        ];
+
+        // --- HOOKS ---
+        function useDebounce(value, delay) {
+            const [debouncedValue, setDebouncedValue] = useState(value);
+            useEffect(() => {
+                const handler = setTimeout(() => {
+                    setDebouncedValue(value.replace(/[^a-zA-Z0-9 ]/g, "")); // Regex Sanitization
+                }, delay);
+                return () => clearTimeout(handler);
+            }, [value, delay]);
+            return debouncedValue;
+        }
+
+        // --- COMPONENTS ---
+
+        // 1. Lazy Image with Intersection Observer
+        const LazyImage = memo(({ src, alt, className }) => {
+            const imgRef = useRef();
+            const [isLoaded, setIsLoaded] = useState(false);
+            const [error, setError] = useState(false);
+
+            useEffect(() => {
+                const observer = new IntersectionObserver(([entry]) => {
+                    if (entry.isIntersecting && imgRef.current) {
+                        imgRef.current.src = src;
+                        observer.disconnect();
+                    }
+                }, { rootMargin: '100px' });
+                
+                if (imgRef.current) observer.observe(imgRef.current);
+                return () => observer.disconnect(); // Cleanup prevents memory leak
+            }, [src]);
+
+            return (
+                <div className={`relative overflow-hidden bg-gray-100 ${className}`}>
+                    {!isLoaded && !error && <div className="absolute inset-0 animate-pulse bg-gray-200"></div>}
+                    <img 
+                        ref={imgRef} alt={alt} 
+                        className={`w-full h-full object-cover transition-opacity duration-500 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+                        onLoad={() => setIsLoaded(true)}
+                        onError={(e) => { setError(true); setIsLoaded(true); e.target.src = 'https://via.placeholder.com/600x600?text=Image+Unavailable'; }}
+                    />
+                </div>
+            );
+        });
+
+        // 2. Product Card (Memoized)
+        const ProductCard = memo(({ product, onAddToCart, onViewProduct }) => {
+            const [selectedVariant, setSelectedVariant] = useState(product.variants[0]);
+            const installment = (product.price / 4).toFixed(2);
+
+            return (
+                <div 
+                    onClick={() => onViewProduct(product, selectedVariant)}
+                    className="bg-white group rounded-2xl p-4 transition-all duration-300 hover:shadow-xl border border-gray-100 flex flex-col h-full cursor-pointer animate-fade-in"
+                >
+                    <div className="relative aspect-square mb-4 overflow-hidden rounded-xl flex items-center justify-center bg-gray-50">
+                        <LazyImage src={product.image} alt={product.title} className="w-full h-full group-hover:scale-[1.02] transition-transform duration-500" />
+                        <div className="absolute top-2 left-2 flex flex-col gap-1.5 z-10">
+                            {product.badges.map((badge, idx) => (
+                                <span key={idx} className="bg-metapod-black text-white text-[9px] font-bold px-2 py-1 uppercase tracking-widest rounded shadow-sm">
+                                    {badge}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="flex-grow flex flex-col">
+                        <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">{product.category}</div>
+                        <h3 className="font-bold text-gray-900 text-sm leading-tight mb-2 line-clamp-2 h-10 group-hover:text-metapod-green transition-colors">{product.title}</h3>
+                        
+                        <div className="mt-auto mb-4">
+                            <div className="text-xl font-black text-gray-900">${product.price.toFixed(2)}</div>
+                            <div className="text-xs font-medium text-gray-500 mt-0.5">
+                                or 4 x ${installment} with <span className="font-bold text-black">ShopBack</span>
+                            </div>
+                        </div>
+
+                        {/* Stop Propagation to prevent opening modal when clicking pills */}
+                        <div className="flex flex-wrap gap-2 mb-4" onClick={(e) => e.stopPropagation()}>
+                            {product.variants.map(v => (
+                                <button 
+                                    key={v} onClick={() => setSelectedVariant(v)}
+                                    className={`text-[11px] px-3 py-1.5 rounded-full border font-semibold transition-colors flex items-center gap-1
+                                        ${selectedVariant === v ? 'bg-metapod-black text-white border-metapod-black shadow-sm' : 'bg-white text-gray-600 border-gray-300 hover:border-metapod-black hover:text-metapod-black'}`}
+                                >
+                                    {v} <span className="text-[9px]">▲</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        <button 
+                            onClick={(e) => { e.stopPropagation(); onAddToCart(product, selectedVariant); }}
+                            className="w-full bg-metapod-black hover:bg-gray-800 text-white font-bold text-sm py-3 rounded-lg transition-colors flex items-center justify-center gap-2 active:scale-[0.98]"
+                        >
+                            <Icons.Cart /> Add to Cart
+                        </button>
+                    </div>
+                </div>
+            );
+        });
+
+        // 3. Cart Item (Memoized)
+        const CartItem = memo(({ item, updateQuantity, removeItem }) => (
+            <div className="flex gap-4 p-4 border-b border-gray-100 bg-white">
+                <img src={item.image} alt={item.title} className="w-20 h-20 object-cover rounded-md bg-gray-50 border border-gray-100 flex-shrink-0" />
+                <div className="flex-grow flex flex-col">
+                    <div className="flex justify-between items-start">
+                        <div>
+                            <h4 className="text-sm font-bold text-gray-900 leading-tight pr-2 line-clamp-2">{item.title}</h4>
+                            <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                                Variant: <span className="font-bold bg-gray-100 px-1.5 py-0.5 rounded text-[10px] text-gray-700">{item.variant} ▲</span>
+                            </p>
+                        </div>
+                        <button onClick={() => removeItem(item.cartId)} className="text-gray-400 hover:text-red-500 transition-colors p-1">
+                            <Icons.Trash />
+                        </button>
+                    </div>
+                    
+                    <div className="mt-auto flex justify-between items-center pt-3">
+                        <div className="flex items-center border border-gray-200 rounded-md h-8 bg-gray-50">
+                            <button onClick={() => updateQuantity(item.cartId, item.quantity - 1)} className="px-3 h-full text-gray-600 hover:bg-gray-200 rounded-l-md font-bold transition-colors">-</button>
+                            <span className="text-xs font-bold w-8 text-center bg-white border-x border-gray-200 py-1">{item.quantity}</span>
+                            <button onClick={() => updateQuantity(item.cartId, item.quantity + 1)} className="px-3 h-full text-gray-600 hover:bg-gray-200 rounded-r-md font-bold transition-colors">+</button>
+                        </div>
+                        <div className="font-black text-sm text-metapod-black">${(item.price * item.quantity).toFixed(2)}</div>
+                    </div>
+                </div>
+            </div>
+        ));
+
+        // 4. Product Modal (Frequently Bought Together)
+        const ProductModal = ({ data, onClose, onAddToCart }) => {
+            if (!data) return null;
+            const { product, variant: initialVariant } = data;
+            const [selectedVariant, setSelectedVariant] = useState(initialVariant);
+            
+            // Generate FBT pseudo-randomly
+            const fbt = useMemo(() => PRODUCTS.filter(p => p.id !== product.id && p.category === product.category).slice(0, 2), [product]);
+
+            return (
+                <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+                    <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose}></div>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col md:flex-row relative z-10 animate-fade-in">
+                        <button onClick={onClose} className="absolute top-4 right-4 z-20 bg-white/80 p-2 rounded-full text-gray-600 hover:text-metapod-black hover:bg-gray-200 transition-colors">
+                            <Icons.Close />
+                        </button>
+                        
+                        <div className="md:w-1/2 bg-gray-50 flex items-center justify-center p-8 relative">
+                            <img src={product.image} className="w-full h-auto max-h-[40vh] md:max-h-[60vh] object-contain drop-shadow-xl" alt={product.title} />
+                        </div>
+                        
+                        <div className="md:w-1/2 p-6 md:p-8 overflow-y-auto hide-scrollbar flex flex-col">
+                            <div className="text-[10px] font-bold text-metapod-green uppercase tracking-widest mb-2">{product.category}</div>
+                            <h2 className="text-2xl font-black text-gray-900 mb-2 leading-tight">{product.title}</h2>
+                            <div className="text-3xl font-black text-metapod-black mb-1">${product.price.toFixed(2)}</div>
+                            <div className="text-sm font-medium text-gray-500 mb-6">or 4 x ${(product.price / 4).toFixed(2)} with <span className="font-bold text-black">ShopBack</span></div>
+                            
+                            <div className="mb-8">
+                                <h4 className="text-xs font-bold text-gray-900 mb-3 uppercase tracking-wider">Select Variant</h4>
+                                <div className="flex flex-wrap gap-2">
+                                    {product.variants.map(v => (
+                                        <button 
+                                            key={v} onClick={() => setSelectedVariant(v)}
+                                            className={`px-4 py-2 text-sm font-bold rounded-full border transition-all flex items-center gap-2 ${selectedVariant === v ? 'bg-metapod-black text-white border-metapod-black shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:border-metapod-black hover:text-metapod-black'}`}
+                                        >
+                                            {v} <span className="text-[10px]">▲</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            
+                            <button 
+                                onClick={() => { onAddToCart(product, selectedVariant); onClose(); }}
+                                className="w-full bg-metapod-green text-white py-4 rounded-xl font-bold text-lg hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/20 active:scale-[0.98] mt-auto mb-8"
+                            >
+                                Add to Cart - ${(product.price).toFixed(2)}
+                            </button>
+                            
+                            {/* Frequently Bought Together Widget */}
+                            {fbt.length > 0 && (
+                                <div className="border-t border-gray-100 pt-6">
+                                    <h4 className="text-xs font-bold text-gray-900 mb-4 uppercase tracking-wider">Frequently Bought Together</h4>
+                                    <div className="space-y-3">
+                                        {fbt.map(fb => (
+                                            <div key={fb.id} className="flex gap-4 items-center p-3 border border-gray-100 rounded-xl bg-gray-50/50 hover:bg-gray-50 transition-colors">
+                                                <img src={fb.image} className="w-14 h-14 object-cover rounded-lg bg-white border border-gray-100" />
+                                                <div className="flex-grow">
+                                                    <div className="font-bold text-sm text-gray-900 line-clamp-1">{fb.title}</div>
+                                                    <div className="text-gray-500 font-semibold text-xs mt-1">${fb.price.toFixed(2)}</div>
+                                                </div>
+                                                <button 
+                                                    onClick={() => { onAddToCart(fb, fb.variants[0]); onClose(); }}
+                                                    className="px-4 py-2 bg-white border border-gray-300 text-gray-900 text-xs font-bold rounded-lg hover:border-metapod-black hover:bg-metapod-black hover:text-white transition-colors"
+                                                >
+                                                    Add
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // 5. Checkout Modal
+        const CheckoutModal = ({ isOpen, onClose, cartTotal, onComplete }) => {
+            const [step, setStep] = useState(1);
+            
+            if (!isOpen) return null;
+
+            const handleFormSubmit = (e) => {
+                e.preventDefault();
+                // Client-side HTML5 validation passes if this triggers
+                if (step === 1) setStep(2);
+                else if (step === 2) {
+                    setStep(3);
+                    setTimeout(() => {
+                        onComplete();
+                        setStep(1); 
+                    }, 2500); 
+                }
+            };
+
+            return (
+                <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+                    <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => step < 3 && onClose()}></div>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh] z-10 animate-fade-in">
+                        <div className="bg-metapod-black p-4 text-white flex justify-between items-center shrink-0">
+                            <h2 className="font-black tracking-widest text-sm">SECURE CHECKOUT</h2>
+                            {step < 3 && (
+                                <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
+                                    <Icons.Close />
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="p-6 overflow-y-auto hide-scrollbar flex-grow">
+                            {/* Stepper Header */}
+                            {step < 3 && (
+                                <div className="flex items-center justify-center mb-6 text-xs font-bold uppercase tracking-wider text-gray-400">
+                                    <span className={step >= 1 ? 'text-metapod-black' : ''}>Shipping</span>
+                                    <span className="mx-2 text-gray-300">→</span>
+                                    <span className={step >= 2 ? 'text-metapod-black' : ''}>Payment</span>
+                                </div>
+                            )}
+
+                            {step === 1 && (
+                                <form id="checkout-form" onSubmit={handleFormSubmit} className="space-y-4">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">First Name *</label><input required type="text" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black focus:ring-1 focus:ring-metapod-black outline-none transition-all" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">Last Name</label><input type="text" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black focus:ring-1 focus:ring-metapod-black outline-none transition-all" /></div>
+                                    </div>
+                                    <div><label className="block text-xs font-bold text-gray-700 mb-1">Email *</label><input required type="email" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black focus:ring-1 focus:ring-metapod-black outline-none transition-all" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-700 mb-1">Phone *</label><input required type="tel" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black focus:ring-1 focus:ring-metapod-black outline-none transition-all" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-700 mb-1">Delivery Address *</label><textarea required className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black focus:ring-1 focus:ring-metapod-black outline-none transition-all" rows="2"></textarea></div>
+                                </form>
+                            )}
+
+                            {step === 2 && (
+                                <form id="checkout-form" onSubmit={handleFormSubmit} className="space-y-4">
+                                    <div className="bg-gray-50 p-4 rounded-xl mb-4 border border-gray-200 flex justify-between items-center">
+                                        <span className="text-sm font-bold text-gray-600">Total</span> 
+                                        <span className="font-black text-metapod-black text-xl">${cartTotal.toFixed(2)}</span>
+                                    </div>
+                                    <div><label className="block text-xs font-bold text-gray-700 mb-1">Card Number *</label><input required pattern="[0-9]{16}" maxLength="16" type="text" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black outline-none font-mono tracking-widest text-sm" placeholder="0000 0000 0000 0000" /></div>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">Expiry (MM/YY) *</label><input required pattern="(0[1-9]|1[0-2])\/[0-9]{2}" maxLength="5" type="text" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black outline-none font-mono text-sm" placeholder="MM/YY" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">CVC *</label><input required pattern="[0-9]{3,4}" maxLength="4" type="password" className="w-full border border-gray-300 rounded-md px-3 py-2.5 focus:border-metapod-black outline-none font-mono text-sm" placeholder="•••" /></div>
+                                    </div>
+                                </form>
+                            )}
+
+                            {step === 3 && (
+                                <div className="text-center py-6 animate-fade-in">
+                                    <div className="w-16 h-16 bg-green-100 text-metapod-green rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <Icons.Check />
+                                    </div>
+                                    <h2 className="text-2xl font-black text-gray-900 mb-2">Order Confirmed!</h2>
+                                    <p className="text-gray-500 text-sm mb-6">Your premium tech is securely ordered and will be delivered by NinjaVan.</p>
+                                    <div className="bg-gray-50 rounded-lg p-3 text-xs font-mono font-bold text-gray-600 border border-gray-200 inline-block">
+                                        ID: #MP-{Math.floor(Math.random() * 900000) + 100000}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {step < 3 && (
+                            <div className="p-4 border-t border-gray-100 bg-gray-50 flex gap-3 shrink-0">
+                                {step === 2 && <button type="button" onClick={() => setStep(1)} className="px-5 py-3 border border-gray-300 rounded-lg text-gray-700 font-bold hover:bg-gray-100 transition-colors">Back</button>}
+                                <button type="submit" form="checkout-form" className="flex-grow py-3 bg-metapod-green hover:bg-emerald-600 text-white rounded-lg font-bold transition-colors shadow-lg active:scale-[0.98]">
+                                    {step === 1 ? 'Continue to Payment' : `Pay $${cartTotal.toFixed(2)}`}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- MAIN APPLICATION ---
+        const App = () => {
+            const [cart, setCart] = useState(() => {
+                try {
+                    const saved = localStorage.getItem('metapod_cart');
+                    return saved ? JSON.parse(saved) : [];
+                } catch (e) { return []; }
+            });
+            const [isCartOpen, setIsCartOpen] = useState(false);
+            const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+            const [viewProductData, setViewProductData] = useState(null); // {product, variant}
+            const [searchTerm, setSearchTerm] = useState("");
+            const [activeCategory, setActiveCategory] = useState("Browse All");
+
+            const debouncedSearch = useDebounce(searchTerm, 300);
+
+            // Persist cart
+            useEffect(() => { localStorage.setItem('metapod_cart', JSON.stringify(cart)); }, [cart]);
+
+            // Body scroll lock
+            useEffect(() => {
+                document.body.style.overflow = (isCartOpen || isCheckoutOpen || viewProductData) ? 'hidden' : 'auto';
+            }, [isCartOpen, isCheckoutOpen, viewProductData]);
+
+            // Functional Cart Actions to avoid race conditions
+            const addToCart = useCallback((product, variant) => {
+                setCart(prev => {
+                    const cartId = `${product.id}-${variant}`;
+                    const idx = prev.findIndex(item => item.cartId === cartId);
+                    if (idx !== -1) {
+                        const next = [...prev];
+                        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+                        return next;
+                    }
+                    return [...prev, { ...product, variant, cartId, quantity: 1 }];
+                });
+                setIsCartOpen(true);
+            }, []);
+
+            const updateQuantity = useCallback((cartId, newQty) => {
+                const safeQty = Math.max(1, newQty); // Edge Case: Prevent negative/zero
+                setCart(prev => prev.map(item => item.cartId === cartId ? { ...item, quantity: safeQty } : item));
+            }, []);
+
+            const removeItem = useCallback((cartId) => {
+                setCart(prev => prev.filter(item => item.cartId !== cartId));
+            }, []);
+
+            const handleCheckoutComplete = () => {
+                setCart([]);
+                localStorage.removeItem('metapod_cart');
+                setIsCheckoutOpen(false);
+            };
+
+            // Derive state & Math
+            const filteredProducts = useMemo(() => PRODUCTS.filter(p => {
+                const matchCat = activeCategory === "Browse All" || p.category === activeCategory;
+                const matchSearch = p.title.toLowerCase().includes(debouncedSearch.toLowerCase());
+                return matchCat && matchSearch;
+            }), [debouncedSearch, activeCategory]);
+
+            const subtotal = useMemo(() => cart.reduce((sum, item) => sum + (item.price * item.quantity), 0), [cart]);
+            const gst = Number((subtotal * 0.09).toFixed(2));
+            const shipping = (subtotal > 100 || subtotal === 0) ? 0 : 5.99;
+            const total = Number((subtotal + gst + shipping).toFixed(2));
+            const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+            return (
+                <div className="min-h-screen flex flex-col font-sans text-metapod-black">
+                    {/* Header */}
+                    <header className="bg-metapod-black text-white sticky top-0 z-40 w-full shadow-lg">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+                            <div className="flex items-center justify-between h-16 md:h-20 gap-4">
+                                <div className="flex-shrink-0 cursor-pointer flex flex-col" onClick={() => {setSearchTerm(""); setActiveCategory("Browse All");}}>
+                                    <div className="text-xl md:text-2xl font-black tracking-widest uppercase">METAPOD</div>
+                                    <div className="text-[9px] text-gray-400 tracking-widest font-bold hidden sm:block">SINGAPORE</div>
+                                </div>
+                                
+                                <nav className="hidden lg:flex space-x-6 text-sm font-bold text-gray-300">
+                                    {['Spotlight', 'Shop Category', 'Shop Brand', 'Best Sellers', 'New Stuff'].map(item => (
+                                        <a key={item} href="#" className="hover:text-metapod-green transition-colors">{item}</a>
+                                    ))}
+                                    <a href="#" className="text-white">Browse All</a>
+                                </nav>
+                                
+                                <div className="flex items-center gap-4 flex-grow lg:flex-grow-0 justify-end">
+                                    <div className="relative hidden md:block w-full max-w-[240px]">
+                                        <input 
+                                            type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                                            placeholder="Search tech..." 
+                                            className="bg-white/10 text-white text-sm rounded-full pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 focus:ring-white transition-all placeholder-gray-400 border border-transparent focus:bg-white/20"
+                                        />
+                                        <div className="absolute left-3 top-2.5 text-gray-400"><Icons.Search /></div>
+                                    </div>
+                                    <button onClick={() => setIsCartOpen(true)} className="relative p-2 text-white hover:text-metapod-green transition-colors shrink-0">
+                                        <Icons.Cart />
+                                        {cartCount > 0 && (
+                                            <span className="absolute top-0 right-0 transform translate-x-1 -translate-y-1 inline-flex items-center justify-center w-5 h-5 text-[10px] font-black text-metapod-black bg-metapod-green rounded-full border-2 border-metapod-black">
+                                                {cartCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                    <button className="lg:hidden p-2 text-white shrink-0"><Icons.Menu /></button>
+                                </div>
+                            </div>
+                        </div>
+                        {/* Mobile Search */}
+                        <div className="md:hidden px-4 pb-3">
+                            <div className="relative w-full">
+                                <input 
+                                    type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                                    placeholder="Search products..." 
+                                    className="bg-white/10 text-white text-sm rounded-lg pl-10 pr-4 py-2.5 w-full focus:outline-none focus:ring-1 focus:ring-white placeholder-gray-400"
+                                />
+                                <div className="absolute left-3 top-3 text-gray-400"><Icons.Search /></div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Tagline & Promos */}
+                    <div className="bg-white border-b border-gray-200">
+                        <div className="max-w-7xl mx-auto px-4 py-8">
+                            <div className="text-center mb-8">
+                                <h1 className="text-3xl md:text-4xl font-black text-gray-900 mb-2 tracking-tight">By tech enthusiasts, for everyone.</h1>
+                                <p className="text-sm font-medium text-gray-500">Curated premium electronics straight from Changi Airport.</p>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="bg-metapod-green text-white rounded-2xl p-6 shadow-sm flex items-center justify-between">
+                                    <div>
+                                        <div className="text-2xl font-black mb-1">$10 OFF</div>
+                                        <div className="text-sm font-medium opacity-90">Min. spend $350</div>
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-[10px] font-bold uppercase tracking-widest mb-1 opacity-80">Code</div>
+                                        <div className="font-mono bg-white text-metapod-green px-3 py-1 rounded font-bold">10APR</div>
+                                    </div>
+                                </div>
+                                <div className="bg-metapod-green text-white rounded-2xl p-6 shadow-sm flex items-center justify-between">
+                                    <div>
+                                        <div className="text-2xl font-black mb-1">$25 OFF</div>
+                                        <div className="text-sm font-medium opacity-90">Min. spend $600</div>
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="text-[10px] font-bold uppercase tracking-widest mb-1 opacity-80">Code</div>
+                                        <div className="font-mono bg-white text-metapod-green px-3 py-1 rounded font-bold">25APR</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <main className="flex-grow w-full max-w-7xl mx-auto px-4 py-8">
+                        {/* Categories */}
+                        <div className="flex overflow-x-auto hide-scrollbar gap-2 mb-8 pb-2">
+                            {CATEGORIES.map(cat => (
+                                <button
+                                    key={cat} onClick={() => setActiveCategory(cat)}
+                                    className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-sm
+                                        ${activeCategory === cat ? 'bg-metapod-black text-white' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'}`}
+                                >
+                                    {cat}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="flex justify-between items-end mb-6">
+                            <h2 className="text-xl font-black text-gray-900">{activeCategory}</h2>
+                            <span className="text-xs font-bold text-gray-500 bg-gray-200 px-2 py-1 rounded">{filteredProducts.length}</span>
+                        </div>
+
+                        {/* Grid */}
+                        {filteredProducts.length === 0 ? (
+                            <div className="text-center py-20 bg-white rounded-2xl border border-gray-200">
+                                <div className="text-gray-300 flex justify-center mb-4"><Icons.Search /></div>
+                                <h3 className="text-lg font-bold text-gray-900">No matching products</h3>
+                                <button onClick={() => { setSearchTerm(''); setActiveCategory('Browse All'); }} className="mt-4 text-metapod-green font-bold text-sm">Clear Filters</button>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+                                {filteredProducts.map(product => (
+                                    <ProductCard 
+                                        key={product.id} product={product} 
+                                        onAddToCart={addToCart}
+                                        onViewProduct={(p, v) => setViewProductData({product: p, variant: v})} 
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Footer */}
+                    <footer className="bg-metapod-black text-white pt-16 pb-8 mt-12 border-t-4 border-metapod-green">
+                        <div className="max-w-7xl mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
+                            <div>
+                                <h4 className="text-xl font-black tracking-widest mb-4">METAPOD</h4>
+                                <p className="text-xs text-gray-400 font-medium leading-relaxed">Your premium destination for luxury electronics at Changi Airport. Curated authentic tech with official warranties.</p>
+                            </div>
+                            <div>
+                                <h5 className="font-bold mb-4 uppercase tracking-wider text-xs text-gray-300">Customer Support</h5>
+                                <ul className="space-y-3 text-xs font-medium text-gray-400">
+                                    <li><a href="#" className="hover:text-white transition-colors">Track Order</a></li>
+                                    <li><a href="#" className="hover:text-white transition-colors">Shipping & Returns</a></li>
+                                    <li><a href="#" className="hover:text-white transition-colors">Contact Us</a></li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h5 className="font-bold mb-4 uppercase tracking-wider text-xs text-gray-300">Delivery Partner</h5>
+                                <div className="bg-white/10 px-3 py-1.5 rounded inline-block text-sm font-black italic text-red-500 tracking-wider">NINJAVAN</div>
+                                <p className="text-[10px] text-gray-400 mt-2 font-medium">Fast, reliable delivery in Singapore.</p>
+                            </div>
+                            <div>
+                                <h5 className="font-bold mb-4 uppercase tracking-wider text-xs text-gray-300">Accepted Payments</h5>
+                                <div className="flex flex-wrap gap-2">
+                                    {['VISA', 'Mastercard', 'Apple Pay', 'GPay', 'Grab', 'ShopBack'].map(pay => (
+                                        <span key={pay} className="bg-gray-800 text-white text-[9px] font-bold px-2 py-1 uppercase rounded-sm border border-gray-700">{pay}</span>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="border-t border-gray-800 pt-8 text-center">
+                            <p className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">© 2026 Metapod Singapore Clone • Zero Defect Architecture</p>
+                        </div>
+                    </footer>
+
+                    {/* Modals & Cart */}
+                    <ProductModal 
+                        data={viewProductData} 
+                        onClose={() => setViewProductData(null)} 
+                        onAddToCart={addToCart} 
+                    />
+
+                    {/* Slide-out Cart */}
+                    <div className={`fixed inset-0 z-[60] glass-overlay ${isCartOpen ? 'open' : ''}`} onClick={() => setIsCartOpen(false)}></div>
+                    <div className={`fixed top-0 right-0 h-full w-full sm:w-[420px] bg-white z-[70] shadow-2xl flex flex-col cart-panel ${isCartOpen ? 'open' : ''}`}>
+                        <div className="flex items-center justify-between p-4 bg-metapod-black text-white shrink-0">
+                            <h2 className="text-base font-black flex items-center gap-2">
+                                YOUR CART <span className="bg-metapod-green text-white text-xs px-2 py-0.5 rounded-sm">{cartCount}</span>
+                            </h2>
+                            <button onClick={() => setIsCartOpen(false)} className="hover:text-gray-300 transition-colors p-1"><Icons.Close /></button>
+                        </div>
+
+                        <div className="flex-grow overflow-y-auto hide-scrollbar bg-gray-50 p-4">
+                            {cart.length === 0 ? (
+                                <div className="h-full flex flex-col items-center justify-center text-gray-400 text-center">
+                                    <div className="mb-4 text-gray-300"><Icons.Cart /></div>
+                                    <p className="font-bold text-gray-600 mb-1">Your cart is empty.</p>
+                                    <button onClick={() => setIsCartOpen(false)} className="mt-6 px-6 py-3 bg-metapod-black text-white rounded-lg text-sm font-bold hover:bg-gray-800 shadow-lg active:scale-95 transition-transform">Start Shopping</button>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {/* Free shipping banner logic */}
+                                    <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
+                                        {subtotal >= 100 ? (
+                                            <div className="text-xs font-black text-metapod-green tracking-wide">✓ YOU'VE UNLOCKED FREE SHIPPING</div>
+                                        ) : (
+                                            <div>
+                                                <div className="text-xs font-bold text-gray-800 mb-2">Spend ${(100 - subtotal).toFixed(2)} more for FREE Shipping</div>
+                                                <div className="w-full bg-gray-200 rounded-full h-1.5"><div className="bg-metapod-green h-1.5 rounded-full transition-all" style={{width: `${(subtotal/100)*100}%`}}></div></div>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
+                                        {cart.map(item => <CartItem key={item.cartId} item={item} updateQuantity={updateQuantity} removeItem={removeItem} />)}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {cart.length > 0 && (
+                            <div className="bg-white p-5 border-t border-gray-200 shadow-[0_-5px_20px_rgba(0,0,0,0.05)] shrink-0">
+                                <div className="space-y-2.5 mb-5 text-sm font-bold text-gray-500">
+                                    <div className="flex justify-between"><span>Subtotal</span><span className="text-gray-900">${subtotal.toFixed(2)}</span></div>
+                                    <div className="flex justify-between"><span>GST (9%)</span><span className="text-gray-900">${gst.toFixed(2)}</span></div>
+                                    <div className="flex justify-between"><span>Shipping</span><span className={shipping === 0 ? 'text-metapod-green' : 'text-gray-900'}>{shipping === 0 ? 'FREE' : `$${shipping.toFixed(2)}`}</span></div>
+                                    <div className="flex justify-between font-black text-xl text-metapod-black pt-3 border-t border-gray-100 mt-2">
+                                        <span>Total</span><span>${total.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                                <button 
+                                    onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}
+                                    className="w-full bg-metapod-green hover:bg-[#009642] text-white font-black py-4 rounded-xl shadow-lg active:scale-[0.98] transition-transform text-lg"
+                                >
+                                    CHECKOUT SECURELY
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    <CheckoutModal isOpen={isCheckoutOpen} onClose={() => setIsCheckoutOpen(false)} cartTotal={total} onComplete={handleCheckoutComplete} />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+    
+    </body>
+</html>
